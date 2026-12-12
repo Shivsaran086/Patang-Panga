@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="hi-Latn">
+<head>
+<meta charset="utf-8">
+<title>Patang Panga</title>
+<meta name="claude:search" content="Patang Panga is a kite-fighting arcade game. You fly a kite with mouse or touch and cut rival kites' strings with your own kite before they cut yours. Colourful dusk rooftop scene, combos, lives and rising difficulty. Similar to Fruit Ninja crossed with Indian kite festival fights.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;800&display=swap">
+<style>
+:root{--panel:rgba(255,244,224,.94);--ink:#2a1840;--accent:#e8346b;--accent-ink:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--panel:rgba(26,14,46,.92);--ink:#fff1d6;--accent:#ff5d8f;--accent-ink:#2a1840}}
+:root[data-theme="dark"]{--panel:rgba(26,14,46,.92);--ink:#fff1d6;--accent:#ff5d8f;--accent-ink:#2a1840}
+html,body{height:100%;margin:0;overflow:hidden;background:#2b1b5e;font-family:"Baloo 2","Trebuchet MS",system-ui,sans-serif}
+canvas{position:fixed;inset:0;display:block;touch-action:none;cursor:crosshair}
+#hud{position:fixed;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:flex-start;padding:calc(env(safe-area-inset-top,0px) + 10px) 16px 0;color:#fff4e0;font-weight:800;font-size:22px;pointer-events:none;text-shadow:0 2px 0 rgba(0,0,0,.35)}
+#hud small{display:block;font-size:13px;font-weight:500;opacity:.85}
+#lives{font-size:26px;letter-spacing:2px;color:#ff7aa2}
+#ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}
+#card{background:var(--panel);color:var(--ink);border-radius:22px;padding:26px 28px;max-width:360px;text-align:center;box-shadow:0 10px 0 rgba(0,0,0,.25)}
+#card h1{margin:0 0 4px;font-size:44px;line-height:1;font-weight:800;color:var(--accent)}
+#card p{margin:8px 0;font-size:17px;line-height:1.35}
+#card .big{font-size:26px;font-weight:800}
+button{margin-top:14px;font:inherit;font-weight:800;font-size:20px;border:0;border-radius:14px;padding:10px 26px;background:var(--accent);color:var(--accent-ink);cursor:pointer;box-shadow:0 5px 0 rgba(0,0,0,.28)}
+button:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.28)}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud" class="hide"><div><span id="sc">0</span><small id="lv">Level 1</small></div><div id="lives"></div></div>
+<div id="ov"><div id="card">
+<h1 id="t1">Patang Panga</h1>
+<p id="t2">Apni patang se doosron ki dor kaato. Par dhyan rahe, unki patang aapki dor ko chhu gayi to ek jaan gayi!</p>
+<p id="t3">Mouse ya ungli se patang udao. Laddoo pakdo, jaan wapas pao.</p>
+<button id="go">Khel shuru karo</button>
+</div></div>
+<script>
+const cv=document.getElementById('c'),g=cv.getContext('2d'),$=id=>document.getElementById(id);
+let W,H;
+function fit(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',fit);fit();
+let best=0;try{best=+localStorage.getItem('pp-best')||0}catch(e){}
+const COL=['#ff5d8f','#ffd23f','#3bceac','#7b5cff','#ff8a3d','#4cc9f0'];
+let st='menu',score=0,lives=3,level=1,combo=0,comboT=0,en=[],drops=[],parts=[],pops=[],spawnT=0,dropT=0,inv=0,shake=0,t=0,last=0;
+let tx=0,ty=0;const K={x:0,y:0,rot:0};
+function reset(){score=0;lives=3;level=1;combo=0;comboT=0;en=[];drops=[];parts=[];pops=[];spawnT=.4;dropT=10;inv=0;shake=0;K.x=tx=W/2;K.y=ty=H*.5}
+function setT(e){tx=e.clientX;ty=Math.min(e.clientY,H*.82)}
+cv.addEventListener('pointermove',setT);cv.addEventListener('pointerdown',setT);
+function segDist(px,py,ax,ay,bx,by){const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy;let u=l?((px-ax)*dx+(py-ay)*dy)/l:0;u=Math.max(0,Math.min(1,u));return Math.hypot(px-(ax+u*dx),py-(ay+u*dy))}
+function burst(x,y,c){for(let i=0;i<16;i++){const a=Math.random()*6.28,s=60+Math.random()*180;parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-60,l:1,c,r:Math.random()*6})}}
+function spawn(){const left=Math.random()<.5;en.push({x:left?-40:W+40,y:0,by:H*(.1+Math.random()*.5),amp:20+Math.random()*40,f:1+Math.random()*1.5,ph:Math.random()*6,vx:(left?1:-1)*(.7+Math.random()*.9),ax:W*(.1+Math.random()*.8),c:COL[Math.random()*COL.length|0],r:20+Math.random()*6,cut:false,vy:0,rot:0,vr:0})}
+function cutK(e){e.cut=true;e.vy=-80;e.vr=(Math.random()-.5)*8;combo++;comboT=2;const p=10*Math.min(combo,5);score+=p;pops.push({x:e.x,y:e.y,s:'+'+p+(combo>1?'  combo x'+combo:''),l:1});burst(e.x,e.y,e.c);level=1+Math.floor(score/100)}
+function hurt(e){lives--;inv=1.6;combo=0;shake=.35;e.cut=true;e.vy=-300;e.vr=6;burst(K.x,K.y,'#ffffff');if(lives<=0)over()}
+function start(){reset();st='play';$('ov').classList.add('hide');$('hud').classList.remove('hide')}
+function over(){st='over';if(score>best){best=score;try{localStorage.setItem('pp-best',best)}catch(e){}}
+$('t1').textContent='Patang kat gayi!';$('t2').innerHTML='<span class="big">'+score+'</span><br>Best: '+best;$('t3').textContent='Ek aur try? Is baar zyada patang kaatoge.';$('go').textContent='Phir se udao';$('ov').classList.remove('hide')}
+$('go').onclick=start;
+
+function update(dt){
+ t+=dt;
+ if(st==='menu'||st==='over'){tx=W/2+Math.sin(t)*90;ty=H*.4+Math.cos(t*1.3)*40}
+ K.rot=Math.max(-.5,Math.min(.5,(tx-K.x)*.004));
+ K.x+=(tx-K.x)*Math.min(1,dt*9);K.y+=(ty-K.y)*Math.min(1,dt*9);
+ if(st!=='play')return;
+ inv-=dt;shake-=dt;comboT-=dt;if(comboT<=0)combo=0;
+ const sp=1+level*.15;
+ spawnT-=dt;if(spawnT<=0){if(en.filter(e=>!e.cut).length<Math.min(2+level,7))spawn();spawnT=Math.max(.6,2-level*.15)}
+ dropT-=dt;if(dropT<=0){drops.push({x:40+Math.random()*(W-80),y:-20});dropT=14+Math.random()*8}
+ for(const e of en){
+  if(e.cut){e.vy+=500*dt;e.y+=e.vy*dt;e.rot+=e.vr*dt;continue}
+  e.x+=(e.vx*sp*60+(K.x-e.x)*.025*Math.min(level,6))*dt;
+  if((e.x<30&&e.vx<0)||(e.x>W-30&&e.vx>0))e.vx=-e.vx;
+  const w=Math.sin(t*e.f+e.ph);e.y=e.by+w*e.amp;e.rot=w*.25;
+  if(segDist(K.x,K.y,e.ax,H+4,e.x,e.y)<14)cutK(e);
+  else if(inv<=0&&segDist(e.x,e.y,W/2,H+4,K.x,K.y)<e.r*.75)hurt(e);
+  if(st!=='play')return;
+ }
+ en=en.filter(e=>e.y<H+90);
+ for(const d of drops){d.y+=70*dt;d.x+=Math.sin(t*2+d.y*.02)*.6;
+  if(Math.hypot(d.x-K.x,d.y-K.y)<30){d.y=H+99;if(lives<5)lives++;else score+=25;pops.push({x:d.x,y:K.y-20,s:lives<5?'Jaan wapas!':'+25',l:1});burst(d.x,d.y,'#ffc93c')}}
+ drops=drops.filter(d=>d.y<H+30);
+ for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=400*dt;p.l-=dt*1.4}
+ parts=parts.filter(p=>p.l>0);
+ for(const p of pops){p.y-=40*dt;p.l-=dt*1.1}
+ pops=pops.filter(p=>p.l>0);
+ $('sc').textContent=score;$('lv').textContent='Level '+level+'  |  Best '+Math.max(best,score);
+ $('lives').textContent='\u2665'.repeat(lives)+'\u2661'.repeat(Math.max(0,3-lives));
+}
+
+function kite(x,y,r,rot,c,tail){
+ g.save();g.translate(x,y);g.rotate(rot);
+ if(tail){g.strokeStyle='rgba(255,255,255,.8)';g.lineWidth=2;g.beginPath();g.moveTo(0,r*1.4);
+  for(let i=1;i<=6;i++)g.lineTo(Math.sin(t*5+i)*7*(i/3),r*1.4+i*9);g.stroke();
+  for(let i=1;i<=3;i++){g.fillStyle=COL[(i+2)%6];g.beginPath();g.arc(Math.sin(t*5+i*2)*7*(i*2/3),r*1.4+i*18,4,0,6.3);g.fill()}}
+ g.fillStyle=c;g.beginPath();g.moveTo(0,-r*1.2);g.lineTo(r*.8,0);g.lineTo(0,r*1.4);g.lineTo(-r*.8,0);g.closePath();g.fill();
+ g.fillStyle='rgba(255,255,255,.28)';g.beginPath();g.moveTo(0,-r*1.2);g.lineTo(r*.8,0);g.lineTo(0,0);g.closePath();g.fill();
+ g.fillStyle='rgba(0,0,0,.18)';g.beginPath();g.moveTo(0,r*1.4);g.lineTo(-r*.8,0);g.lineTo(0,0);g.closePath();g.fill();
+ g.strokeStyle='rgba(40,20,60,.55)';g.lineWidth=1.5;g.beginPath();g.moveTo(0,-r*1.2);g.lineTo(0,r*1.4);g.moveTo(-r*.8,0);g.lineTo(r*.8,0);g.stroke();
+ g.restore();
+}
+function string(ax,ay,x,y,c,w,glow){
+ g.strokeStyle=c;g.lineWidth=w;if(glow){g.shadowColor='#ffe27a';g.shadowBlur=10}
+ g.beginPath();g.moveTo(ax,ay);g.quadraticCurveTo((ax+x)/2+Math.sin(t*3+x*.01)*8,(ay+y)/2+18,x,y);g.stroke();g.shadowBlur=0;
+}
+function draw(){
+ g.save();
+ if(shake>0)g.translate((Math.random()-.5)*10,(Math.random()-.5)*10);
+ const bg=g.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#2b1b5e');bg.addColorStop(.55,'#c8467a');bg.addColorStop(1,'#ffa24d');
+ g.fillStyle=bg;g.fillRect(-20,-20,W+40,H+40);
+ g.fillStyle='rgba(255,226,170,.9)';g.beginPath();g.arc(W*.78,H*.74,Math.min(70,W*.14),0,6.3);g.fill();
+ g.fillStyle='rgba(255,255,255,.14)';
+ for(let i=0;i<4;i++){const cx=((t*8*(i+1)*.4+i*W*.3)%(W+200))-100,cy=H*(.12+i*.13);g.beginPath();g.ellipse(cx,cy,80,18,0,0,6.3);g.ellipse(cx+40,cy-10,50,16,0,0,6.3);g.fill()}
+ for(const e of en)if(!e.cut)string(e.ax,H+4,e.x,e.y,'rgba(255,255,255,.55)',1.3);
+ for(const d of drops){g.fillStyle='#ffb629';g.beginPath();g.arc(d.x,d.y,15,0,6.3);g.fill();g.fillStyle='rgba(255,255,255,.4)';g.beginPath();g.arc(d.x-5,d.y-5,5,0,6.3);g.fill();g.fillStyle='#b8700f';for(let i=0;i<5;i++)g.fillRect(d.x-9+i*4,d.y+(i%2?3:-2),2,2)}
+ if(st==='play'||st==='menu'||st==='over'){
+  string(W/2,H+4,K.x,K.y,'#ffffff',2.2,true);
+ }
+ for(const e of en)kite(e.x,e.y,e.r,e.rot,e.c,true);
+ if(!(inv>0&&Math.floor(t*14)%2))kite(K.x,K.y,26,K.rot,'#ff3d6e',true);
+ for(const p of parts){g.globalAlpha=Math.max(0,p.l);g.fillStyle=p.c;g.fillRect(p.x,p.y,5+p.r,5+p.r*.5)}
+ g.globalAlpha=1;
+ g.fillStyle='#1a0f33';
+ for(let x=0,i=0;x<W+40;x+=44,i++){const h=34+((i*37)%5)*9;g.fillRect(x,H-h,46,h+4);if(i%4===1)g.fillRect(x+10,H-h-14,18,14)}
+ g.font='800 22px "Baloo 2",system-ui,sans-serif';g.textAlign='center';
+ for(const p of pops){g.globalAlpha=Math.max(0,p.l);g.fillStyle='#fff4e0';g.strokeStyle='rgba(40,10,60,.7)';g.lineWidth=4;g.strokeText(p.s,p.x,p.y);g.fillText(p.s,p.x,p.y)}
+ g.globalAlpha=1;g.restore();
+}
+function loop(ts){const dt=Math.min(.05,(ts-last)/1000||0);last=ts;update(dt);draw();requestAnimationFrame(loop)}
+reset();st='menu';requestAnimationFrame(loop);
+</script>
+</body>
+</html>
